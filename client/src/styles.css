@@ -1,0 +1,118 @@
+@import 'tailwindcss';
+@import '@fontsource/young-serif';
+@import '@fontsource-variable/instrument-sans';
+
+/* ── Salve design tokens: dusk at the kitchen table ─────────────────────
+   Deep blue-black surfaces, warm linen text, an ember-glow accent for the
+   AI presence, sage for calm/success, rose for gentle warnings. */
+@theme {
+  --color-ink-950: #0e131a;
+  --color-ink-900: #141b24;
+  --color-ink-850: #1a222d;
+  --color-ink-800: #202a37;
+  --color-ink-700: #2c3948;
+  --color-ink-600: #3d4c5e;
+  --color-ink-400: #6b7a8c;
+  --color-ink-300: #8d9aab;
+
+  --color-linen-50: #f4efe6;
+  --color-linen-100: #e9e2d4;
+  --color-linen-300: #c9c2b3;
+  --color-linen-500: #a09a8c;
+
+  --color-ember-300: #f2c49b;
+  --color-ember-400: #eba76c;
+  --color-ember-500: #e08e4d;
+  --color-ember-600: #c5732f;
+
+  --color-sage-300: #b3cdbd;
+  --color-sage-400: #93b8a2;
+  --color-sage-500: #6f9a83;
+
+  --color-rose-300: #e0b3b3;
+  --color-rose-400: #cf8f8f;
+  --color-rose-500: #b96f6f;
+
+  --font-display: 'Young Serif', ui-serif, Georgia, serif;
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --animate-breathe: breathe 5s ease-in-out infinite;
+  --animate-rise: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade: fade 0.25s ease-out both;
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); opacity: 0.85; }
+    50% { transform: scale(1.12); opacity: 1; }
+  }
+  @keyframes rise {
+    from { transform: translateY(10px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* Base styles live in the base layer so Tailwind utilities (e.g.
+   focus:outline-none on chat composers) can override them. */
+@layer base {
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ink-950 text-linen-100 font-sans antialiased;
+  background-image:
+    radial-gradient(1200px 800px at 80% -10%, rgba(224, 142, 77, 0.07), transparent 60%),
+    radial-gradient(900px 700px at -10% 110%, rgba(111, 154, 131, 0.05), transparent 60%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(224, 142, 77, 0.35);
+}
+
+/* Quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-700) transparent;
+}
+
+/* Visible keyboard focus without mouse-click rings */
+:focus-visible {
+  outline: 2px solid var(--color-ember-400);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Range inputs (onboarding sliders) */
+input[type='range'] {
+  @apply w-full appearance-none bg-transparent;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  @apply h-1.5 rounded-full bg-ink-700;
+}
+input[type='range']::-webkit-slider-thumb {
+  @apply h-5 w-5 -mt-[7px] appearance-none rounded-full bg-ember-400 shadow-md shadow-black/40;
+}
+input[type='range']::-moz-range-track {
+  @apply h-1.5 rounded-full bg-ink-700;
+}
+input[type='range']::-moz-range-thumb {
+  @apply h-5 w-5 rounded-full border-0 bg-ember-400;
+}
+
+} /* @layer base */

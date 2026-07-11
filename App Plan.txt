@@ -1,0 +1,41 @@
+Salve:
+A self-hostable web-app and andoird/ios app for healthy communication in important relationships. Spouses (primarily), family, friends, etc.
+
+General idea:
+Salve is a selfhosted app that uses AI and open communication resources and strategies to help people communicate with each-other more effectively. It has a multi-step process/tab layout with modes to support talking to spouses, children, other family members, and even friends.
+
+It allows open-ai protocol connected AI agents, with pre-set dropdowns for claude, gemini, and chatgpt, and the documentation also walks through adding a basic ollama selfhosted AI container for powerful selfhosting machines. It will be able to support tiered models which allow it to switch to a more expensive or powerful model when it detects a roadblock or loop in an argument or conversation, if the user has set it up this way.
+
+The setup process initiate by asking for basic information on the individual (name, gender, age, if they are a parent / what age their child is). It will also ask for them to check off anything like ADHD, Bi-Polar (I forget the proper term that's used now, but use that instead), Autism, Narcissism, Psychopathy, etc - any other conditions that make it hard for people to properly communicate at times.
+
+Next these options are with sliders of 1-10 or checkboxes, whichever makes the most sense.
+
+Then it asks them what their strengths and weaknesses are in communication. Do they struggle to identify feelings (ie the specific, detailed emotion, not just "sad" or "angry"), do they struggle to identify what's causing their emotions? Do they struggle to effectively share their thoughts? Do they struggle to remain unbiased? Do they struggle to keep their temper? Do they struggle with humility? Do they struggle with seeing other people's side? Do they struggle to relate to different people? Do they struggle to recognize the emotions of others? Do they struggle to be empathetic?
+
+At this point, it should ask them to check off if there are any common triggers that make them angry when other people say (ie name-calling, raised voice, passive-aggressiveness, silence, walking away during a conversation, inconsistent emotions) and what types of things are helpful (affirmations, acknowledgement, validation, signs the other person is listening, etc).
+
+Last, it should ask them the types of things that helps them calm down when they're especially upset. How do they take a step back and breath. Do they go for a walk? Listen to music? Watch something? Play a game? Spend time with someone else?
+
+App interface:
+
+The web-app and actual app (ios/android) are largely the same, but on Android, the mobile app will support integrating with text messages so it can send and receive text messages. When this is enabled, a conversation can be added to the chats tab (more on this later) so that they can talk with someone who doesn't have Salve using the Salve app and text messaging.
+
+The first tab is the "Me" tab. This is where the user can see some basic information about themselves, have private one-on-one chats with the AI, and a "call 811" option (or the equivalent for their country).
+
+The second tab is the "Pre-Chat" tab, which is where a user goes to prepare to talk with someone about something upsetting or hurtful. This is similar to the one-on-one chat, but is more focused on identifying key feelings, identifying what the other person might say, preparing an initial message about it, and some key notes for the user to reference throughout the conversation, ie a list of how the user feels, key points they want to express, etc. If this is a flawed system, let me know and offer a better option.
+
+The next tab is the "Chat" tab where a user can talk to other users that use Salve (finding them by phone number or email, optionally by finding them in their contacts, at which point if they don't have an account on the Salve server, it will suggest the user suggest the other person gets the app, or allow step-by-step conversation where the user copies and pastes what the other person is saying and has an easy option to copy suggested edited/drafted messages. It should also support basic emojis and such.
+
+Throughout all of these chats, the AI should update a conservatively sized memory chunk of text on the user. The app will also keep a list of past arguments with individuals, and when a topic comes up, it will ask the user if this has been something they've argued about before, at which point it will create a memory slot that can be read and updated by the AI system (automatically) to keep track of recurring issues and detect repeating roadblocks. The benefit of this is that the AI is only aware of the specific list of topics and issues, and will only pull more information into its memory if it's related and on-topic, instead of bloating as the app is used more and more.
+
+Lastly is the system and memory tab SysMem - which is where the user can directly see and modify what the app has in its memory about the user, see the list of topics it's discussed and, if there is a full memory entry with it (which should only exist for recurring issues), the user can also see and edit that as well.
+
+When two users are talking on the app together, there are a few things it shares between them that are visible to the AI, but not visible to the other user. Namely, personal info (name, gender, if they are a parent and how old the child is), which the ai can directly address, as well as triggers and preferred stuff (ie affirmations vs a passive aggressive comment being a trigger), which should never be directly mentioned by the ai, ie it should not say "This person doesn't like XYZ" but should instead be more like, "consider avoiding XYZ as it can escalate the conversation" etc.
+
+The system should be privacy focused, with all information and chats encrypted with a password, but also exportable as a downloadable file for backups. It should allow profile pics, too.
+
+There will be two server types. First, a docker container designed for the average person to selfhost. Second, a more scalable, paid server designed to take a subscription. Basically, the mobile apps will allow the users to sign up, or choose selfhosted and enter the server details (server name and password).
+
+For selfhosted, The first user to connect will be able to set up their account and they will be an admin, able to invite users, setup server settings ie AI models and the likes, and invite / delete users. They can also toggle whether users can, by default, invite other users, and give specific users the ability to create invites. They cannot see the personal info of other users, as it will be encrypted with the other user's password.
+
+When a user clicks on an invite and creates their account, it should explain the app somewhat and its security considerations, and should also encourage the user to make sure their password is saved somewhere important as all their info will be encrypted with it.

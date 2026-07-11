@@ -1,0 +1,608 @@
+==========================================================================
+SALVE — DETAILED APP PLAN
+Implementation-ready spec for build (target implementer: "Fable")
+Version 1.0  •  Source: "App Plan.txt" + planning Q&A with the owner
+==========================================================================
+
+--------------------------------------------------------------------------
+0. WHAT SALVE IS
+--------------------------------------------------------------------------
+Salve is a self-hostable, privacy-focused app that uses AI plus proven
+communication frameworks to help people talk through hard things in
+important relationships — spouses (primary), family, and friends.
+
+It is delivered as:
+  • A web-first Progressive Web App (PWA) — the primary MVP surface.
+  • Native iOS/Android apps LATER (Phase 3), reusing the web codebase.
+
+Two server flavors:
+  • Self-hosted Docker container (primary target, MVP).
+  • A scalable paid/subscription server (Phase 3, same codebase, different
+    ops + billing). Not part of MVP; architecture must not preclude it.
+
+Core loop: the app learns a compact, user-editable model of how each
+person communicates (strengths, weaknesses, triggers, calming strategies,
+relevant conditions), then coaches them 1:1, helps them prepare for hard
+conversations, and can mediate live conversations between two Salve users
+without ever leaking one person's private data to the other.
+
+--------------------------------------------------------------------------
+1. DECISIONS LOCKED IN (from planning Q&A) — DO NOT RE-LITIGATE
+--------------------------------------------------------------------------
+D1. MVP scope: FULL cross-user chat from day one (ambitious, accepted).
+D2. Platform: Web-first PWA. Native apps deferred to Phase 3.
+D3. Threat model:
+      - HARD: One user can NEVER read another user's private profile,
+        memory, or triggers.
+      - MEDIUM: A server admin must not be able to *casually browse* and
+        read user data. Data at rest is encrypted with random per-record
+        keys that the SERVER (not the human admin) holds, wrapped by a
+        master key stored outside the database.
+      - ACCEPTED TRADE-OFF: Data is more protected AT REST than while a
+        user is actively logged in or actively using AI features. A
+        determined root-level admin is out of scope for the MVP guarantee.
+D4. AI execution: SERVER-SIDE AI PROXY.
+      - The admin configures the provider + API key at the server level
+        ("shared server default").
+      - Clients call AI THROUGH the server; keys never reach the browser.
+      - (This reconciles the two Q&A answers — a shared admin key cannot
+        be safely handed to client-side callers, so the server proxies.)
+      - FUTURE (Phase 2+): optional per-user provider/key override.
+D5. Cross-user private steering: "Neutralized hints."
+      - User B's client converts B's triggers/preferences into GENERIC,
+        non-attributable style hints (e.g. "prefers directness; avoid
+        sarcasm; values explicit acknowledgement").
+      - Hints are stored server-side (encrypted) and injected by the
+        server proxy into User A's coaching prompt while A composes.
+      - The AI NEVER states "B dislikes X." It only nudges A's phrasing.
+      - A's UI never displays B's hints. (They do pass through the AI
+        vendor via the proxy — accepted, per D3 trade-off.)
+D6. Encryption coverage: EVERYTHING at rest — personal info, memory,
+      topic list, recurring-issue entries, and chat/message history — via
+      per-user / per-conversation random data keys wrapped by a server
+      master key.
+D7. Account recovery: USER RECOVERY CODE. At signup, generate a one-time
+      recovery code the user must save. It creates a secondary wrap of the
+      user's data key so the user can self-restore access without the admin
+      (NO admin escrow). Losing BOTH password and recovery code = data
+      recoverable only from an exported backup. (§5.5, §12)
+D8. Contact discovery: SAME-SERVER HASHED LOOKUP. Users are found by
+      hashed email/phone among users on the SAME server only. No global
+      directory, no cross-server lookup in MVP. (§9.1)
+D9. Cross-user AI help: PROACTIVE INTERVENTION LAYER + manual "Improve"
+      button. The AI watches the conversation and steps in on its own when
+      a message is concerning, fails to address the other side's clear
+      concern, or when escalation is rising — and offers help. Users may
+      also tap "Improve" any time. NOT always-on rewriting. (§8.5, §9.3)
+D10. Tier escalation visibility: SILENT + SUBTLE NOTE. Escalate
+      automatically; show a small unobtrusive indicator. (§6.3)
+D11. Positioning: STANDARD COACH DISCLAIMER. Salve is a communication aid,
+      not therapy/medical/crisis care. Clear notice at signup + in-app
+      footer; AI avoids clinical claims/diagnoses; crisis resources always
+      surfaced. (§11.2, §13)
+D12. Per-user AI key override: PHASE 3. MVP ships admin shared-key only.
+
+--------------------------------------------------------------------------
+2. GUIDING PRINCIPLES
+--------------------------------------------------------------------------
+P1. Compact memory. The AI's context is a small, curated set of facts and
+    a curated list of topics — never an ever-growing blob. Cheaper, safer,
+    more legible to the user.
+P2. Human dignity. Conditions and "difficult" traits are framed as
+    COMMUNICATION PATTERNS, not diagnoses or judgments. The AI never
+    weaponizes one person's vulnerabilities against another.
+P3. Honest privacy. The app tells the truth about where data goes. Using
+    an external AI vendor (Claude/Gemini/OpenAI) means intimate content
+    leaves the server; the ONLY fully-private path is self-hosted Ollama.
+    Consent and clear labeling are required (see §6.5).
+P4. User ownership. Everything the app knows is viewable and editable by
+    the user (SysMem tab). Full encrypted export for backups.
+P5. Safety first. Crisis resources are always one tap away and correctly
+    localized (see §11).
+
+--------------------------------------------------------------------------
+3. RECOMMENDED TECH STACK
+--------------------------------------------------------------------------
+(Chosen for: one codebase web→native later, strong PWA support, easy
+self-host Docker, mature realtime + crypto libraries.)
+
+Frontend:
+  • React + TypeScript, Vite build.
+  • PWA (installable, offline shell, service worker).
+  • UI: Tailwind + a component kit (e.g. shadcn/ui). Mobile-first layout
+    with a bottom tab bar (Me / Pre-Chat / Chat / SysMem).
+  • State: TanStack Query for server state; Zustand (or Redux Toolkit) for
+    local/session state.
+  • Realtime: native WebSocket client (or Socket.IO client to match server).
+
+Backend:
+  • Node.js + TypeScript (Fastify or NestJS). Single service for MVP.
+  • Realtime: WebSocket gateway (Socket.IO or ws) for cross-user chat.
+  • DB: PostgreSQL (via Prisma). SQLite acceptable for tiny self-host, but
+    Postgres is the supported default in Docker.
+  • Auth: session tokens (httpOnly cookies) + password (Argon2id hashing).
+  • AI proxy module abstracting providers behind one interface (§6).
+  • Crypto module implementing envelope encryption (§5).
+
+Packaging:
+  • docker-compose: app + postgres (+ optional ollama service).
+  • Single .env for secrets (MASTER_KEY, DB creds, provider keys).
+
+Native later (Phase 3):
+  • Capacitor wrapping the same web build → iOS/Android. Capacitor also
+    gives the cleanest path to Android SMS plugins (§10).
+
+If the owner prefers Flutter/React-Native, the data model, API, and crypto
+design below are stack-agnostic and still apply.
+
+--------------------------------------------------------------------------
+4. DATA MODEL (logical entities)
+--------------------------------------------------------------------------
+All fields marked [ENC] are stored encrypted at rest (§5).
+
+User
+  id, email, phone (optional), passwordHash (Argon2id),
+  role (admin | user), canInvite (bool), createdAt,
+  profilePic [ENC], displayName [ENC],
+  wrappedUserKey  (the user's data key, wrapped by master key)
+
+Profile  (1:1 with User)  — all [ENC]
+  personalInfo: { name, gender, age, isParent, childAge? }
+  conditions: [ { key, severity 1-10 } ]        // see §7.2
+  commSkills: [ { key, severity 1-10 } ]         // strengths/weaknesses
+  triggers:  [ { key, note? } ]                  // what upsets them
+  helpfuls:  [ { key, note? } ]                  // what helps them
+  calmStrategies: [ { key, note? } ]             // how they de-escalate
+  neutralizedHints [ENC + regenerated]           // derived, see §8.4
+
+UserMemory  (1:1 with User) — [ENC]
+  summaryText   // conservatively sized, AI-maintained running summary
+  updatedAt
+
+Relationship  (a person the user talks to)
+  id, ownerUserId,
+  kind (spouse | child | family | friend),
+  counterpartUserId (nullable — set if the other person is on Salve),
+  counterpartLabel [ENC]  (name/nickname if not a Salve user),
+  createdAt
+
+Topic  (a subject that has come up / been argued about)
+  id, ownerUserId, relationshipId,
+  title [ENC], status (open | resolved | recurring),
+  firstSeenAt, lastSeenAt,
+  hasFullMemory (bool)     // true only for recurring issues
+
+TopicMemory  (0/1 per Topic — only when recurring) — [ENC]
+  bodyText   // AI read/write; user-editable in SysMem
+  updatedAt
+
+Conversation  (a chat thread)
+  id, type (self | prechat | cross_user | copic_paste),
+  participants [ userId... ],  relationshipId?,  topicId?,
+  conversationKeyWrapped   // per-conversation data key
+  createdAt
+
+Message  — [ENC body]
+  id, conversationId, senderUserId (or 'ai' | 'system'),
+  role (user | ai | system | draft),
+  body [ENC], createdAt,
+  meta (modelUsed, tier, tokens, etc.)
+
+Invite
+  id, code, createdByUserId, email?, role, expiresAt, usedByUserId?
+
+ServerSettings  (singleton)
+  aiProviders [ { id, type, baseUrl, model, apiKeyRef, tier } ],
+  tieringPolicy, defaultProviderId,
+  allowUserInviteDefault (bool),
+  crisisResourceConfig (§11), registrationOpen (bool)
+
+--------------------------------------------------------------------------
+5. SECURITY & ENCRYPTION ARCHITECTURE
+--------------------------------------------------------------------------
+Goal (per D3/D6): protect data from other users (absolutely) and from
+casual admin browsing / DB theft (strongly), while allowing the server to
+decrypt in-session to run AI features.
+
+5.1 Envelope encryption
+  • MASTER_KEY: 256-bit key held OUTSIDE the database (env var / mounted
+    secret file / KMS in Phase 3). The human admin does not see it in the
+    normal admin UI; it lives in server config only.
+  • Per-User data key (UserKey): random 256-bit key, generated at signup,
+    stored ONLY as wrappedUserKey = AES-256-GCM(MASTER_KEY, UserKey).
+  • Per-Conversation key: random key wrapped by each participant's UserKey
+    (so both participants' servers/sessions can decrypt shared threads).
+  • All [ENC] fields: AES-256-GCM with the relevant data key; store
+    iv + authTag alongside ciphertext.
+
+5.2 Why this meets the threat model
+  • Another USER never receives another user's plaintext or keys. Cross-
+    user features send only (a) explicitly shared safe personal info and
+    (b) neutralized hints — never raw private fields (§8).
+  • An admin browsing the DB sees only ciphertext; keys are wrapped and
+    the master key is not in the DB. Casual snooping fails.
+  • A determined root admin who reads MASTER_KEY from server config CAN
+    decrypt — explicitly OUT OF SCOPE for MVP (accepted trade-off D3).
+
+5.3 Password & auth
+  • Password hashed with Argon2id. Login establishes an httpOnly session.
+  • For MVP the server-held UserKey model is authoritative (matches "more
+    secure at rest than while logged in"): the UserKey is always wrapped by
+    MASTER_KEY so the server can run AI features in-session.
+  • Onboarding MUST warn: "Your data is encrypted. Save your password AND
+    your recovery code somewhere safe." (See §5.5 + §12.)
+
+5.4 Transport
+  • HTTPS required (self-host docs include reverse-proxy + TLS guidance).
+  • WebSocket over WSS.
+
+5.5 Recovery code (D7)
+  • At signup, generate a random RECOVERY CODE (shown ONCE; user must
+    confirm they saved it). Derive a key from it (KDF) and store an
+    ADDITIONAL wrap of the user's UserKey: recoveryWrappedUserKey =
+    AES-256-GCM(kdf(recoveryCode), UserKey).
+  • Net effect: the UserKey is wrapped two ways — by MASTER_KEY (server,
+    for in-session AI per D3) and by the recovery-code key (for user
+    self-recovery). NO admin escrow — the admin is never in the recovery
+    path and cannot use the recovery code.
+  • Forgot password: user supplies recovery code → server unwraps UserKey
+    via the recovery wrap → user sets a new password → session restored.
+  • Lose BOTH password and recovery code → data recoverable only from an
+    exported backup (§12). State this plainly at signup.
+  • "Regenerate recovery code" available in settings (re-wraps UserKey).
+
+--------------------------------------------------------------------------
+6. AI SUBSYSTEM
+--------------------------------------------------------------------------
+6.1 Provider abstraction
+  • One internal interface: chat(messages, {model, temperature, ...}).
+  • Adapters: OpenAI-protocol (covers OpenAI, most gateways, Ollama),
+    Anthropic (Claude), Google (Gemini). Preset dropdowns for Claude,
+    Gemini, ChatGPT; plus "OpenAI-compatible (custom base URL)" for
+    Ollama and others.
+  • Docs include a walkthrough for adding a self-hosted Ollama container
+    (docker-compose service + model pull) for powerful self-host machines.
+
+6.2 Server-side proxy (D4)
+  • All AI calls route through the server. Clients never hold provider keys.
+  • The proxy assembles the prompt (system + memory + hints + history),
+    calls the provider, streams tokens back over WS/SSE, and records the
+    message.
+
+6.3 Tiered model escalation
+  • ServerSettings.aiProviders each carry a tier (e.g. 1=cheap/fast,
+    2=strong). Admin sets a tieringPolicy.
+  • Escalation triggers (when policy enabled): the proxy runs a light
+    classifier (rules + a cheap model check) that detects a "roadblock":
+      - repeated topic with no progress across N turns,
+      - rising hostility / trigger words,
+      - explicit loop (same point restated ≥2x).
+  • On trigger, the next generation uses the higher tier. Log tier changes
+    in Message.meta and surface a subtle UI note ("switched to a stronger
+    model to help here").
+
+6.4 Prompt construction (per call)
+  System prompt includes, as applicable:
+    - Salve's role + the active mode's framework (§7 per tab).
+    - The user's own compact profile-derived guidance (their triggers/
+      calming strategies stated as self-help, e.g. "This user finds it
+      hard to name specific emotions — help them get specific").
+    - Relevant UserMemory.summaryText.
+    - If a topic is active: TopicMemory.bodyText.
+    - For cross-user: the OTHER user's SAFE shared personal info
+      (name/gender/parent) + the OTHER user's NEUTRALIZED HINTS (never raw
+      triggers, never attributed).
+  Guardrails baked into system prompt:
+    - Never reveal or quote another user's private data or hints.
+    - Never say "X dislikes Y"; instead nudge phrasing ("consider…").
+    - De-escalate; validate feelings; stay unbiased; encourage specificity.
+
+6.5 Consent & data-egress labeling (P3)
+  • Before first use of an EXTERNAL provider, show a one-time consent:
+    "Messages you send to the AI will be processed by <Provider>. For
+    fully private processing, ask your admin to enable self-hosted Ollama."
+  • Persistent small indicator of which provider/tier is active.
+
+--------------------------------------------------------------------------
+7. ONBOARDING FLOW (first run per user)
+--------------------------------------------------------------------------
+Multi-step wizard, each step skippable-with-warning, all data → Profile.
+Copy is warm, non-clinical, reassuring.
+
+7.1 Step 1 — Basic info
+  name, gender, age, "Are you a parent?" → if yes, child age(s).
+
+7.2 Step 2 — Communication-affecting patterns (framed as patterns)
+  Checkboxes (+ optional 1-10 "how much does this affect your
+  communication?" slider per checked item):
+    ADHD, Bipolar disorder, Autism spectrum, strong narcissistic patterns,
+    strong antisocial/low-empathy patterns, anxiety, depression, PTSD,
+    "prefer not to say / not listed" (free text).
+  NOTE: label section "Things that can make communication harder for me"
+  — NOT "disorders." Never used judgmentally by the AI.
+
+7.3 Step 3 — Strengths & weaknesses (sliders 1-10, "hard ↔ easy")
+  From the source plan, each becomes a commSkills key:
+    - Identifying my SPECIFIC feelings (beyond sad/angry)
+    - Identifying what's CAUSING my feelings
+    - Sharing my thoughts effectively
+    - Staying unbiased
+    - Keeping my temper
+    - Humility / admitting fault
+    - Seeing the other person's side
+    - Relating to different kinds of people
+    - Recognizing others' emotions
+    - Being empathetic
+
+7.4 Step 4 — My triggers (checkboxes + free-add)
+    name-calling, raised voice, passive-aggressiveness, silence/stonewalling,
+    walking away mid-conversation, inconsistent emotions, sarcasm,
+    being interrupted, ultimatums, bringing up the past, + custom.
+
+7.5 Step 5 — What helps me (checkboxes + free-add)
+    affirmations, acknowledgement, validation, visible signs of listening,
+    a calm tone, taking breaks, "I" statements from the other person,
+    + custom.
+
+7.6 Step 6 — How I calm down (checkboxes + free-add)
+    go for a walk, listen to music, watch something, play a game, be with
+    someone, breathe/meditate, journal, physical exercise, + custom.
+
+7.7 On completion
+  • Generate initial neutralizedHints from triggers/helpfuls (§8.4).
+  • Seed UserMemory.summaryText with a short profile summary.
+
+--------------------------------------------------------------------------
+8. THE FOUR TABS (feature specs)
+--------------------------------------------------------------------------
+
+8.1 TAB 1 — "ME"
+  • Snapshot card of the user's own basics + a gentle summary of their
+    profile ("You told us specifics can be hard to name — I'll help.").
+  • Private 1:1 AI chat (mode: self). Purely for the user's own reflection;
+    uses their profile + UserMemory. No other person involved.
+  • Prominent "Get help now" button → crisis resources (§11), correctly
+    localized. (Replaces the plan's placeholder "call 811.")
+
+8.2 TAB 2 — "PRE-CHAT"  (prep for a hard conversation)
+  Purpose: prepare BEFORE talking to someone about something upsetting.
+  This is validated as a good design; enhancement = it PRODUCES a
+  "Conversation Card" that carries into the real Chat.
+  Guided flow (AI-assisted, mode: prechat):
+    1. Who is this about? (pick/create Relationship) + is it a known Topic?
+    2. Help me name my SPECIFIC feelings (AI pushes past "mad/sad").
+    3. What's causing these feelings? (root-cause help)
+    4. What do I actually need/want from this conversation?
+    5. What might THEY say or feel? (perspective-taking; if counterpart is
+       a Salve user, uses only their SAFE shared info + neutralized hints)
+    6. Draft an opening message.
+    7. OUTPUT → Conversation Card: {my feelings list, key points I want to
+       make, what I need, my calming plan, the drafted opener}.
+  The card is saved and can be opened as a reference panel during Chat.
+
+8.3 TAB 3 — "CHAT"
+  Three sub-modes:
+
+  (a) Salve ↔ Salve (real-time, cross_user)  — see §9 for protocol.
+      - Find people by same-server hashed email/phone lookup (§9.1).
+      - Live messaging with a proactive AI INTERVENTION layer per side
+        (§8.5) + a manual "Improve" button on the composer.
+
+  (b) Copy/paste mode (copic_paste) — other person is NOT on Salve.
+      - User pastes what the other person said; AI helps interpret and
+        drafts a reply the user can one-tap copy.
+      - Step-by-step back-and-forth; easy "copy suggested message" button.
+      - (Android SMS bridge, Phase 2, can automate this paste loop — §10.)
+
+  (c) Basic essentials: emoji picker, message editing before send,
+      attachments later. Profile pics shown per participant.
+
+  Topic awareness (applies to all chat modes):
+    - When a new subject arises, AI asks "Have you two argued about this
+      before?" → if yes, create/attach a Topic and (if recurring) a
+      TopicMemory. AI reads/writes TopicMemory to track roadblocks.
+
+8.4 TAB 4 — "SYSMEM" (System & Memory — user transparency/control)
+  • View & edit UserMemory.summaryText (the compact profile the AI keeps).
+  • View the list of Topics per Relationship (title, status, last seen).
+  • For recurring Topics with TopicMemory: view & edit the full entry.
+  • Regenerate neutralizedHints button (recomputes from current profile).
+  • Everything here is the user's own data only.
+
+  neutralizedHints generation (D5): a local (client-side) transform +
+  optional AI pass converts the user's triggers/helpfuls into 3-6 generic,
+  non-attributable phrasing guidelines. Stored encrypted server-side for
+  use by counterparts' coaching. Example:
+    triggers[sarcasm, raised_voice] + helpfuls[validation]
+      → hints: ["Use a calm, sincere tone", "Avoid sarcasm",
+                "Acknowledge their feelings explicitly before disagreeing"]
+
+8.5 AI INTERVENTION LAYER (D9) — proactive coaching in cross-user chat
+  Replaces "always-on rewriting." The AI acts like a quiet mediator that
+  usually stays out of the way and steps in only when it helps.
+
+  (a) Pre-send check (on the sender's side, before a message goes out):
+      When a user hits send, a lightweight classifier evaluates the draft.
+      It INTERVENES (holds the message and shows a private, dismissible
+      coaching card to the SENDER — never auto-edits, never blocks) when:
+        - the message is hostile / name-calling / likely to wound,
+        - it ignores or talks past the other side's clearly-stated concern,
+        - it would foreseeably hit the other side's neutralized-hint tone
+          guidance (e.g. sarcasm when they need sincerity).
+      The card offers: "Send anyway", "Improve" (AI rewrite steered by the
+      other side's neutralized hints), or edit manually.
+
+  (b) Escalation watch (on the conversation as a whole):
+      A running signal tracks rising temperature (trigger words, all-caps,
+      rapid short retorts, repetition without progress). When it crosses a
+      threshold, the AI privately offers each user help ("Things feel like
+      they're heating up — want a way to reset?") with concrete suggestions
+      drawn from that user's OWN calming strategies (§7.6). This also feeds
+      tiered model escalation (§6.3).
+
+  (c) Manual "Improve": always available on the composer regardless of
+      the above — user asks, AI rewrites their draft (steered by the other
+      side's neutralized hints), user edits/approves.
+
+  Rules: interventions are PRIVATE to the user who receives them; the other
+  party never sees that an intervention happened. The AI never blocks or
+  auto-sends. Frequency is rate-limited so it doesn't nag. Sensitivity is
+  admin-tunable (off / gentle / active) in ServerSettings; default = gentle.
+
+--------------------------------------------------------------------------
+9. CROSS-USER CHAT PROTOCOL (the hardest feature — spec)
+--------------------------------------------------------------------------
+9.1 Establishing a conversation  (D8 — same-server hashed lookup)
+  • A enters B's email/phone. The client normalizes + hashes it (server
+    salt) and asks the server if a matching user exists ON THIS SERVER.
+    The lookup returns only a yes/no + opaque handle — never a browsable
+    directory. If B is on this server: send a chat request (B must accept).
+    If not: prompt A to invite B, or start a copy/paste conversation.
+  • Optional contact matching: the client may hash the user's address-book
+    entries locally and query them the same way (with permission).
+  • No cross-server discovery in MVP.
+  • On accept, create Conversation(type=cross_user) with a per-conversation
+    key wrapped for both users.
+
+9.2 Data sharing boundary (enforced server-side)
+  Visible to the AI for BOTH users, INVISIBLE to the other user:
+    - Safe personal info: name, gender, isParent, childAge — AI MAY
+      reference these naturally.
+    - neutralizedHints — AI uses to steer tone; NEVER quotes/attributes;
+      never shown in the other user's UI.
+  NEVER shared across users in any form: raw triggers, raw conditions,
+  commSkills, UserMemory, TopicMemory bodies.
+
+9.3 Message + coaching flow (per turn, server-proxied) — uses §8.5
+  1. A types a message.
+  2. On send, the intervention layer (§8.5a) runs a pre-send check via the
+     server proxy (A's profile guidance + A's memory + active TopicMemory +
+     B's safe info + B's neutralized hints). If it decides to intervene, A
+     privately sees a coaching card: Send anyway / Improve / edit. Otherwise
+     the message passes straight through. A may also have tapped "Improve"
+     manually (§8.5c) before sending.
+  3. Message sent → stored encrypted → delivered to B over WS.
+  4. Symmetric on B's side.
+  5. Escalation watch (§8.5b) runs continuously on the thread; may offer
+     each user a private reset suggestion and feed tiered escalation (§6.3).
+  6. Background: AI updates UserMemory / TopicMemory conservatively; runs
+     roadblock detection.
+
+9.4 Realtime + presence
+  • WebSocket rooms per Conversation. Typing indicators, read receipts,
+    reconnection with missed-message backfill.
+  • Cross-server (federation) is NOT in MVP — both users must be on the
+    same server. (Federation = Phase 3 consideration.)
+
+--------------------------------------------------------------------------
+10. ANDROID SMS INTEGRATION  (PHASE 2 — NOT MVP)
+--------------------------------------------------------------------------
+  • Goal: on Android, bridge a Chat conversation to SMS so a Salve user can
+    talk to a non-Salve person, with AI drafting, inside Salve.
+  • Reality check for the implementer: Android requires an app to be the
+    DEFAULT SMS handler to fully send/receive SMS, which is invasive and
+    complicates Play Store approval. Plan for:
+      - Capacitor SMS plugin or a custom native module.
+      - Clear permission + default-handler onboarding.
+      - Fallback: "share/paste" intents if default-handler is declined.
+  • iOS cannot programmatically send/read SMS — copy/paste mode only there.
+  • Because of these constraints, SMS is explicitly post-MVP.
+
+--------------------------------------------------------------------------
+11. CRISIS / SAFETY RESOURCES & DISCLAIMER
+--------------------------------------------------------------------------
+11.1 Crisis resources
+  • Replace hardcoded "811" with a configurable, localized resource set.
+    (811 = Canadian health info line; US mental-health crisis line = 988.)
+  • ServerSettings.crisisResourceConfig: list of {country, label, number,
+    url}. Admin can edit; ship sensible defaults (US 988, etc.) and detect
+    locale to pick the default shown.
+  • "Get help now" surfaces the localized emergency + crisis options
+    prominently on the Me tab and reachable from anywhere.
+
+11.2 Standard coach disclaimer (D11)
+  • Salve is a communication AID, not therapy, counseling, medical advice,
+    or crisis care. Show a clear notice at signup and a persistent in-app
+    footer/About entry: "Salve helps you communicate. It is not a
+    substitute for professional therapy or emergency help. If you're in
+    crisis, use the resources on the Me tab."
+  • The AI system prompt forbids diagnosing, prescribing, or making
+    clinical claims; it frames profile "conditions" only as communication
+    patterns (P2) and defers to professionals when appropriate.
+  • If a message suggests self-harm or danger, the AI gently surfaces the
+    crisis resources rather than trying to counsel.
+
+--------------------------------------------------------------------------
+12. BACKUP, EXPORT, IMPORT, RECOVERY
+--------------------------------------------------------------------------
+  • Export: downloadable encrypted file of the user's own data (profile,
+    memory, topics, conversations) — encrypted with a key derived from the
+    user's password (so the backup is portable + private).
+  • Import: restore from that file on the same or another Salve server.
+  • Recovery policy (D7): the RECOVERY CODE (§5.5) is the primary recovery
+    path — user supplies it to regain access after forgetting their
+    password, with NO admin involvement. Losing BOTH the password and the
+    recovery code means data is recoverable only from an exported backup.
+    State this plainly at signup. No admin-escrow in MVP.
+
+--------------------------------------------------------------------------
+13. SERVER ROLES, ADMIN, INVITES
+--------------------------------------------------------------------------
+  • First user to connect to a fresh self-host server → becomes ADMIN.
+  • Admin can: invite users, delete users, configure AI providers/keys +
+    tiering, set crisisResourceConfig, toggle allowUserInviteDefault, grant
+    specific users canInvite, open/close registration.
+  • Admin CANNOT read other users' personal data (enforced by encryption;
+    admin UI only shows account-level metadata, never [ENC] plaintext).
+  • Invite flow: clicking an invite → onboarding that (a) explains what
+    Salve is + its security model + the coach disclaimer (§11.2), (b)
+    strongly encourages saving the password, (c) shows the RECOVERY CODE
+    once and requires the user to confirm they saved it (§5.5), then (d)
+    runs §7 onboarding.
+
+--------------------------------------------------------------------------
+14. PHASING / MILESTONES
+--------------------------------------------------------------------------
+  Phase 0 — Foundations
+    Repo, Docker/compose, Postgres+Prisma, auth (Argon2id + sessions),
+    envelope-encryption module incl. recovery-code wrap (§5, §5.5),
+    ServerSettings + admin bootstrap, coach disclaimer surfaces (§11.2).
+
+  Phase 1 — Single-user core (usable product)
+    Onboarding wizard (§7) w/ recovery-code step, Me tab (self AI chat +
+    crisis button), Pre-Chat + Conversation Card, SysMem (memory + topics
+    editing), AI proxy (§6) with one provider + Ollama option, UserMemory +
+    Topic memory maintenance, export/import.
+
+  Phase 2 — Cross-user (the ambitious MVP target, D1)
+    Realtime WS gateway, same-server hashed discovery (§9.1), cross_user +
+    copy/paste chat modes, neutralized-hints pipeline, AI intervention
+    layer (§8.5), cross-user data-boundary enforcement, tiered escalation,
+    invites + per-user permissions.
+
+  Phase 3 — Reach & scale
+    Capacitor native iOS/Android, Android SMS bridge (§10), per-user AI
+    key override (D12), paid/subscription server + billing, optional
+    federation.
+
+--------------------------------------------------------------------------
+15. RESOLVED DECISIONS LOG (previously open; now settled)
+--------------------------------------------------------------------------
+  Q1 → Recovery = USER RECOVERY CODE, no admin escrow. (D7, §5.5, §12)
+  Q2 → Discovery = SAME-SERVER HASHED LOOKUP. (D8, §9.1)
+  Q3 → Cross-user AI = PROACTIVE INTERVENTION LAYER + "Improve" button,
+       not always-on rewriting. (D9, §8.5, §9.3)
+  Q4 → Tier escalation = SILENT + SUBTLE NOTE. (D10, §6.3)
+  Q5 → Positioning = STANDARD COACH DISCLAIMER + no clinical claims.
+       (D11, §11.2)
+  Q6 → Per-user AI key override = PHASE 3. (D12, §14)
+
+  Remaining items to nail during build (not blocking Phase 0/1):
+  • Exact recovery-code format/length + KDF params (Argon2id suggested).
+  • Intervention-layer sensitivity thresholds + rate-limit tuning (§8.5).
+  • Precise crisis-resource defaults per locale (§11.1).
+  • Copy for the disclaimer + signup security explainer (§11.2, §13).
+
+==========================================================================
+END OF DETAILED APP PLAN v1.0
+==========================================================================

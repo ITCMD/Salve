@@ -1,0 +1,37 @@
+# Salve self-host deployment.
+#
+#   docker compose up -d
+#
+# Then open http://localhost:8787 — the first account created becomes admin.
+# Put a TLS reverse proxy (Caddy, Traefik, nginx) in front for production;
+# Salve requires HTTPS for PWA install and secure cookies outside localhost.
+
+services:
+  salve:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      # Strongly recommended: set a stable master key instead of letting the
+      # server generate one into the data volume.
+      #   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+      MASTER_KEY: ${MASTER_KEY:-}
+      NODE_ENV: production
+    volumes:
+      - salve-data:/data
+    restart: unless-stopped
+
+  # ── Optional: fully-private AI with self-hosted Ollama ──────────────────
+  # Uncomment this service, run `docker compose exec ollama ollama pull llama3.1`,
+  # then in Salve's Admin panel add a provider:
+  #   type: OpenAI-compatible, base URL: http://ollama:11434/v1, model: llama3.1
+  #
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   volumes:
+  #     - ollama-data:/root/.ollama
+  #   restart: unless-stopped
+
+volumes:
+  salve-data:
+  # ollama-data:
